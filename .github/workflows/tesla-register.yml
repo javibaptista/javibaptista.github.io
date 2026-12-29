@@ -1,0 +1,33 @@
+name: Tesla Register
+
+on:
+  workflow_dispatch:
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Register partner account
+        env:
+          TESLA_CLIENT_SECRET: ${{ secrets.TESLA_CLIENT_SECRET }}
+        run: |
+          token_status=$(curl -sS -o /tmp/token.json -w '%{http_code}' \
+            -X POST 'https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token' \
+            -H 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'grant_type=client_credentials' \
+            --data-urlencode 'client_id=9a9422b1-5279-401c-a2e0-2142023f50dd' \
+            --data-urlencode "client_secret=$TESLA_CLIENT_SECRET" \
+            --data-urlencode 'scope=openid vehicle_device_data vehicle_cmds vehicle_charging_cmds' \
+            --data-urlencode 'audience=https://fleet-api.prd.na.vn.cloud.tesla.com')
+          echo "token_status=$token_status"
+          token=$(jq -r '.access_token // empty' /tmp/token.json)
+          if [ -z "$token" ]; then
+            exit 1
+          fi
+          register_status=$(curl -sS -o /tmp/partner_accounts.json -w '%{http_code}' \
+            -X POST 'https://fleet-api.prd.na.vn.cloud.tesla.com/api/1/partner_accounts' \
+            -H "Authorization: Bearer $token" \
+            -H 'Content-Type: application/json' \
+            -d '{"domain": "javibaptista.github.io"}')
+          echo "partner_accounts_status=$register_status"
+          test "$register_status" = "200"
